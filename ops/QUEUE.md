@@ -4,7 +4,7 @@ States: READY (OC may start) · DONE-BY-OC (waiting CC review) · FIX (CC wrote 
 
 | # | Item | State | Spec | Branch | PR | Notes |
 |---|---|---|---|---|---|---|
-| 1 | PLAT-P1 | READY | ops/specs/PLAT-P1.md | oc/PLAT-P1 | | Owner step 1 (branch main) must be done first |
+| 1 | PLAT-P1 | READY | ops/specs/PLAT-P1.md | oc/PLAT-P1 | | Owner must first create branch main (ops/HANDOFF.md step 1) |
 | 2 | PLAT-P2 | PLANNED | | oc/PLAT-P2 | | Needs owner: Brevo key name, Google account for Apps Script |
 | 3 | PLAT-P3 | PLANNED | | oc/PLAT-P3 | | Needs owner: Paddle sandbox |
 | 4 | QA-P1 | WAITING | | oc/QA-P1 | | Owner names the RTL QA detector repo |

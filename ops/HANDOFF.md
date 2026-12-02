@@ -2,13 +2,13 @@
 
 ## Done
 - Planning files: `ops/OC_RULES.md`, `ops/RESEARCH.md`, `ops/PLAN.md`, `ops/QUEUE.md`, spec `ops/specs/PLAT-P1.md`, `AGENTS.md` (points the builder to OC_RULES), `CLAUDE.md`, `tools/content_markers.b64` (11 content-rule markers, base64 JSON, each self-tested on its sample).
-- Pushed on branch `claude/eager-cerf-rgway6` (the repo was empty; this branch became the default).
+- Pushed on branch `claude/eager-cerf-rgway6`. The repo had no commits, so `main` does not exist yet.
 
 ## In progress
-- PLAT-P1 is READY for the builder, after the owner renames the default branch to `main`.
+- PLAT-P1 is READY for the builder, after the owner creates `main` from this branch.
 
 ## Next 10 steps
-1. Owner: rename default branch to `main` (https://github.com/Sidougf/yaquen-engines/branches, pencil "Rename branch").
+1. Owner: create `main` from `claude/eager-cerf-rgway6` (https://github.com/Sidougf/yaquen-engines/branches, button "New branch").
 2. Owner: in OpenCode on this repo, type "continue" -> builder does PLAT-P1.
 3. CC: review PLAT-P1 (re-run `make gates`, Docker health check), write `ops/reviews/PLAT-P1.md`.
 4. CC: write spec PLAT-P2 (email code via Brevo, device proof, trial counter in Apps Script + Sheet, 10 MB cap reuse).
