@@ -1,0 +1,29 @@
+[project]
+name = "yaquen-engines"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning", "ignore:The metadata field:UserWarning"]
+
+[tool.ruff]
+line-length = 170
+target-version = "py312"
+extend-exclude = ["engines/bidi/brackets.py", "engines/pii/iban_registry.py", "sdk", "sites", "gas"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE"]
+ignore = ["S101", "S311", "BLE001", "UP017", "S310"]  # S310: every outbound URL is checked to be https in yq_platform/config.py
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "E501", "B"]
+"tools/*" = ["S603", "S607"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["engines", "yq_platform", "api"]
+ignore_missing_imports = true
+warn_unused_ignores = false
+check_untyped_defs = true

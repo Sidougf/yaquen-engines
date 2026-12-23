@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Unicode test data and generated public tables"
+paths = ['''tests/fixtures/BidiCharacterTest-15\.1\.txt''', '''engines/pii/iban_registry\.py''', '''tools/content_markers\.b64''']
