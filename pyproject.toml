@@ -20,6 +20,8 @@ ignore = ["S101", "S311", "BLE001", "UP017", "S310"]  # S310: every outbound URL
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "E501", "B"]
 "tools/*" = ["S603", "S607"]
+"tools/build_sites.py" = ["E501"]  # site copy in three languages
+"tests/e2e/*" = ["S", "E501", "E402"]
 
 [tool.mypy]
 python_version = "3.13"

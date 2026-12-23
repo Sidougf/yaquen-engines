@@ -25,6 +25,7 @@ from yq_platform.mail import BrevoMailer, Mailer, OutboxMailer
 from yq_platform.store import GasStore, MemoryStore, Store, TrialOver
 
 log = logging.getLogger("yq.app")
+TRIAL_PDF_PAGES = 30
 
 DOCX_MT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MEDIA = {
@@ -282,6 +283,17 @@ def create_app(cfg: Config | None = None, store: Store | None = None, mailer: Ma
             raise _err(400, "bad_alt") from None
         if data[:5] != b"%PDF-":
             raise _err(415, "not_a_pdf")
+        if not x_licence_key:
+            import io
+
+            import pikepdf
+
+            try:
+                pages = len(pikepdf.open(io.BytesIO(data)).pages)
+            except pikepdf.PdfError:
+                raise _err(422, "not_a_pdf") from None
+            if pages > TRIAL_PDF_PAGES:
+                raise _err(413, "trial_too_many_pages", max_pages=TRIAL_PDF_PAGES)
         acc = access("pdf", x_session, x_licence_key, hashlib.sha256(data).hexdigest())
         try:
             out, rep, blocks = remediate(data, title or None, alt_map)
@@ -388,6 +400,13 @@ def create_app(cfg: Config | None = None, store: Store | None = None, mailer: Ma
     class ActivateBody(BaseModel):
         key: str = Field(max_length=4000)
         device: str = Field(max_length=64)
+
+    @app.get("/v1/licence/public-key")
+    def licence_public_key() -> dict[str, str]:
+        """The public key SDKs embed for offline checks (public by design)."""
+        if not cfg.licence_public_key:
+            raise _err(503, "licences_not_configured")
+        return {"alg": "Ed25519", "key": cfg.licence_public_key}
 
     @app.post("/v1/licence/activate")
     def licence_activate(body: ActivateBody) -> dict[str, Any]:

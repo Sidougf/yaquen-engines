@@ -1,0 +1,12 @@
+{
+  "api_url": "https://yaquen-engines.onrender.com",
+  "paddle_client_token": "",
+  "paddle_environment": "sandbox",
+  "prices": {
+    "office": {"pack": "", "monthly": ""},
+    "pdf": {"pack": "", "monthly": ""},
+    "pii": {"monthly": "", "yearly": ""},
+    "receipt": {"yearly": ""}
+  },
+  "contact_email": ""
+}

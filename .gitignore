@@ -13,3 +13,5 @@ dist/
 *.pem
 *.key
 sites/_build/
+tools/validators/lib/
+.bin/

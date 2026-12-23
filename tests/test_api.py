@@ -156,3 +156,17 @@ def test_no_document_body_in_logs(env, caplog):
     assert logs, "request log lines expected"
     for needle in (SECRET_TEXT, "4111111111111111", "user@example.com"):
         assert needle not in logs
+
+
+def test_pdf_trial_page_limit(env):
+    import pikepdf
+
+    c, out = env
+    s = session(c, out)
+    pdf = pikepdf.new()
+    for _ in range(31):
+        pdf.add_blank_page()
+    b = io.BytesIO()
+    pdf.save(b)
+    r = c.post("/v1/pdf/remediate", files={"file": ("a.pdf", b.getvalue())}, headers={"X-Session": s})
+    assert r.status_code == 413 and r.json()["error"] == "trial_too_many_pages"

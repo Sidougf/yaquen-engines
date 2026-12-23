@@ -1,0 +1,35 @@
+# Render Blueprint: one free web service from deploy/Dockerfile. Secrets are entered in the dashboard (sync: false).
+services:
+  - type: web
+    name: yaquen-engines
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: ENV
+        value: prod
+      - key: MAX_UPLOAD_BYTES
+        value: "10485760"
+      - key: ALLOWED_ORIGINS
+        value: https://office-rtl.pages.dev,https://pdf-rtl.pages.dev,https://pii-shield.pages.dev,https://rtl-receipt.pages.dev
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: LICENCE_SEED
+        generateValue: true
+      - key: GAS_URL
+        sync: false
+      - key: GAS_SECRET
+        generateValue: true
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SENDER_EMAIL
+        value: support@getyaquen.com
+      - key: PADDLE_WEBHOOK_SECRET
+        sync: false
+      - key: PADDLE_API_KEY
+        sync: false
+      - key: PADDLE_API_BASE
+        value: https://sandbox-api.paddle.com

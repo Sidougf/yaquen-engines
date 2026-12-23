@@ -1,0 +1,73 @@
+name: gates
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt
+          mvn -q -f tools/validators/pom.xml dependency:copy-dependencies -DoutputDirectory="$PWD/tools/validators/lib"
+          GOBIN="$PWD/.bin" go install github.com/zricethezav/gitleaks/v8@v8.30.1
+      - name: Content rule
+        run: .venv/bin/python tools/content_rule.py
+      - name: Lint
+        run: .venv/bin/python -m ruff check .
+      - name: Types
+        run: .venv/bin/python -m mypy
+      - name: Tests (with veraPDF and EPUBCheck)
+        env:
+          VERAPDF_CMD: java -cp tools/validators/lib/* org.verapdf.apps.GreenfieldCliWrapper
+          EPUBCHECK_CMD: java -cp tools/validators/lib/* com.adobe.epubcheck.tool.Checker
+        run: .venv/bin/python -m pytest
+      - name: Dependency audit
+        run: make audit
+      - name: Licences
+        run: .venv/bin/python tools/licence_check.py
+      - name: Secrets
+        run: GITLEAKS="$PWD/.bin/gitleaks" tools/secret_scan.sh
+  node:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m venv .venv && .venv/bin/pip install -r requirements.txt
+      - run: node gas/test/harness.js
+      - run: cd sdk/js && node --test test/*.test.js
+  dart:
+    runs-on: ubuntu-24.04
+    container: dart:stable
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd sdk/dart && dart pub get && dart analyze --fatal-infos lib test && dart test
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t yaquen-engines .
+      - run: |
+          docker run -d --name yq -p 8000:8000 -e ENV=test yaquen-engines
+          for i in $(seq 1 30); do curl -fs localhost:8000/health && exit 0; sleep 2; done; docker logs yq; exit 1

@@ -1,0 +1,7 @@
+<!-- Validators run as separate Java processes (never linked into the service): veraPDF (MPL-2.0 option) and EPUBCheck (BSD-3-Clause). mvn -q -f tools/validators/pom.xml dependency:copy-dependencies -DoutputDirectory=lib -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
+<groupId>local</groupId><artifactId>validators</artifactId><version>1</version>
+<dependencies>
+<dependency><groupId>org.w3c</groupId><artifactId>epubcheck</artifactId><version>5.4.0</version></dependency>
+<dependency><groupId>org.verapdf.apps</groupId><artifactId>greenfield-apps</artifactId><version>1.28.2</version></dependency>
+</dependencies></project>

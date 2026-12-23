@@ -1,0 +1,11 @@
+name: yaquen_engines
+description: Client for the Yaquen RTL engines (receipt rendering for Flutter POS apps, PII masking, document engines).
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  http: ^1.2.0
+  cryptography: ^2.7.0
+dev_dependencies:
+  test: ^1.25.0

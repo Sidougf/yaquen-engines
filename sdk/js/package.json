@@ -1,0 +1,13 @@
+{
+  "name": "@yaquen/engines",
+  "version": "0.1.0",
+  "description": "Client for the Yaquen RTL engines: PDF-RTL Access, RTL Receipt, RTL Office Mirror, Maghreb PII Shield.",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "license": "SEE LICENSE IN README.md",
+  "private": true
+}

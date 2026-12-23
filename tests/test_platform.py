@@ -93,3 +93,18 @@ def test_paddle_event_issues_licence_once():
     assert billing.handle(ev, st, out, priv, SECRET, lambda _c: "buyer@example.com") is None
     assert len(out.sent) == 1
     json.dumps(ev)
+
+
+def test_licence_keys_from_seed(monkeypatch):
+    from yq_platform.config import load
+
+    monkeypatch.setenv("LICENCE_SEED", "q" * 40)
+    monkeypatch.delenv("LICENCE_SIGNING_KEY", raising=False)
+    c1, c2 = load(), load()
+    assert c1.licence_signing_key == c2.licence_signing_key and c1.licence_public_key
+    now = int(time.time())
+    tok = licence.issue(c1.licence_signing_key, {"lid": "L", "eng": "*", "plan": "pack", "sub": "s", "iat": now, "exp": now + 9})
+    assert licence.verify(c1.licence_public_key, tok).covers("pdf")
+    monkeypatch.setenv("LICENCE_SEED", "short")
+    with pytest.raises(Exception):
+        load()

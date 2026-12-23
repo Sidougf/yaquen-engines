@@ -55,14 +55,24 @@ def load() -> Config:
     secret = os.environ.get("TOKEN_SECRET", "")
     if env == "prod" and len(secret) < 32:
         raise ConfigError("TOKEN_SECRET must be set (32 characters or more) in prod")
+    priv = os.environ.get("LICENCE_SIGNING_KEY", "")
+    pub = os.environ.get("LICENCE_PUBLIC_KEY", "")
+    seed = os.environ.get("LICENCE_SEED", "")
+    if seed and not priv:
+        from .licence import LicenceError, keypair_from_seed
+
+        try:
+            priv, pub = keypair_from_seed(seed)
+        except LicenceError:
+            raise ConfigError("LICENCE_SEED must be 32 characters or more") from None
     origins = tuple(o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip())
     return Config(
         env=env,
         max_upload_bytes=_int("MAX_UPLOAD_BYTES", 10 * 1024 * 1024),
         allowed_origins=origins,
         token_secret=(secret or "dev-only-secret-not-for-production-use").encode(),
-        licence_public_key=os.environ.get("LICENCE_PUBLIC_KEY", ""),
-        licence_signing_key=os.environ.get("LICENCE_SIGNING_KEY", ""),
+        licence_public_key=pub,
+        licence_signing_key=priv,
         gas_url=_https("GAS_URL"),
         gas_secret=os.environ.get("GAS_SECRET", ""),
         brevo_api_key=os.environ.get("BREVO_API_KEY", ""),

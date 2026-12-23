@@ -1,0 +1,26 @@
+{$API_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 11MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete sig
+				}
+				request>headers delete
+				resp_headers delete
+			}
+		}
+	}
+	reverse_proxy engines:8000
+}

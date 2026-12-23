@@ -43,6 +43,20 @@ def new_keypair() -> tuple[str, str]:
     return _b64(priv), _b64(pub)
 
 
+def keypair_from_seed(seed: str) -> tuple[str, str]:
+    """Deterministic key pair from a long random secret (Render "Generate" value): the owner never handles raw keys.
+    Changing the seed invalidates every licence issued with the old one."""
+    from cryptography.hazmat.primitives.hashes import SHA256
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    if len(seed) < 32:
+        raise LicenceError("seed_too_short")
+    raw = HKDF(algorithm=SHA256(), length=32, salt=b"yq-licence", info=b"ed25519-v1").derive(seed.encode())
+    k = Ed25519PrivateKey.from_private_bytes(raw)
+    pub = k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return _b64(raw), _b64(pub)
+
+
 @dataclass(frozen=True)
 class Licence:
     lid: str
