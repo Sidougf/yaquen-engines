@@ -40,7 +40,7 @@ def verify(secret: bytes, kind: str, token: str, now: float | None = None) -> di
     except ValueError:
         raise TokenError("malformed") from None
     good = _b64(hmac.new(secret, raw.encode(), hashlib.sha256).digest())
-    if not hmac.compare_digest(good, mac):
+    if not hmac.compare_digest(good.encode(), mac.encode()):
         raise TokenError("bad_signature")
     body: dict[str, Any] = json.loads(_unb64(raw))
     if body.get("k") != kind:

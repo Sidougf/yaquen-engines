@@ -3,11 +3,10 @@
 Two kinds of detector, so that no format is guessed:
 - format detectors: the format and its check are published (sources in ops/RESEARCH.md section 5): e-mail, payment card
   (Luhn, ISO/IEC 7812), IBAN (ISO 13616 mod 97 + SWIFT registry lengths), passport MRZ (ICAO 9303 check digits),
-  UAE Emirates ID (784 + 12 digits, Luhn), Algerian NIN (18 digits, Executive Decree 10-210), international phone
-  numbers (E.164 country codes).
+  UAE Emirates ID (784 + 12 digits, Luhn), international phone numbers (E.164 country codes).
 - label detectors: the value follows a label that names it ("CIN", "رقم بطاقة التعريف", "Nom", "العنوان", ...). They
-  cover identifiers whose public format is not documented (Moroccan and Tunisian CIN, Saudi ID, national phone
-  numbers, names, addresses, birth dates) without inventing a pattern.
+  cover identifiers whose public format is not documented or carries no check (Moroccan and Tunisian CIN, Algerian NIN,
+  Saudi ID, national phone numbers, names, addresses, birth dates) without inventing a pattern.
 """
 
 from __future__ import annotations
@@ -86,7 +85,6 @@ EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[
 CARD = re.compile(rf"(?<![{_DIG}])(?:[{_DIG}][ -]?){{12,18}}[{_DIG}](?![{_DIG}])")
 IBAN = re.compile(r"\b[A-Z]{2}[0-9]{2}(?:[ ]?[A-Z0-9]){11,30}\b")
 EID = re.compile(rf"(?<![{_DIG}])784[- ]?[{_DIG}]{{4}}[- ]?[{_DIG}]{{7}}[- ]?[{_DIG}](?![{_DIG}])")
-NIN18 = re.compile(rf"(?<![{_DIG}])[{_DIG}]{{18}}(?![{_DIG}])")
 MRZ2 = re.compile(r"(?m)^[A-Z0-9<]{9}[0-9][A-Z<]{3}[0-9]{6}[0-9][MF<][0-9]{6}[0-9][A-Z0-9<]{14}[0-9<][0-9]$")
 INTL_PHONE = re.compile(
     rf"(?<![\w+])(?:\+|00)(?:213|212|216|218|222|966|971|974|965|973|968|962|961|20|33|32|41|1|44|49|34|39)"
@@ -147,6 +145,24 @@ HONORIFIC_RE = re.compile(rf"(?:(?<![\w])(?:{'|'.join(sorted(HONORIFICS, key=len
 ADDRESS_LABEL_RE = re.compile(rf"(?:(?<![\w])(?i:{'|'.join(sorted(ADDRESS_LABELS, key=len, reverse=True))})){_SEP}(?P<v>[^\n;.]{{4,120}})")
 
 
+# Where a value must stop: the label of the next field on the same line.
+_NEXT_LABELS = [*(x for v in LABELS.values() for x in v), *NAME_LABELS, *ADDRESS_LABELS, r"e-?mail", r"courriel",
+                r"البريد(?: الإلكتروني)?", r"IBAN", r"date"]
+_GAP = r"[\s,،|/–—-]"
+NEXT_LABEL = re.compile(  # a known label, followed by a separator or by a number
+    rf"{_GAP}+(?i:{'|'.join(sorted(_NEXT_LABELS, key=len, reverse=True))})(?![\w])\s*(?:[:：=]|(?:n[°o]\.?|رقم)?\s*[+{_DIG}])")
+NEXT_FIELD = re.compile(rf"{_GAP}+[^\W\d_][\w'’.]*\s*[:：]")  # any other field: one word and a colon
+
+
+def _own_end(text: str, start: int, end: int) -> int:
+    """Where the value that starts at ``start`` really ends: before the label of the next field on the same line."""
+    for rx in (NEXT_LABEL, NEXT_FIELD):
+        m = rx.search(text, start, min(len(text), end + 8))  # the label may straddle the end of the greedy match
+        if m and m.start() < end:
+            end = m.start()
+    return start + len(text[start:end].rstrip(" \t.،,|/–—-"))
+
+
 def detect(text: str, kinds: set[str] | None = None) -> list[Finding]:
     found: list[Finding] = []
 
@@ -166,8 +182,6 @@ def detect(text: str, kinds: set[str] | None = None) -> list[Finding]:
         d = re.sub(r"\D", "", _ascii_digits(m.group(0)))
         if luhn_ok(d):
             add("NATIONAL_ID", m.start(), m.end(), "format")
-    for m in NIN18.finditer(text):
-        add("NATIONAL_ID", m.start(), m.end(), "format")
     for m in CARD.finditer(text):
         d = re.sub(r"\D", "", _ascii_digits(m.group(0)))
         if 13 <= len(d) <= 19 and luhn_ok(d) and len(set(d)) > 1:
@@ -176,17 +190,19 @@ def detect(text: str, kinds: set[str] | None = None) -> list[Finding]:
         add("PHONE", m.start(), m.end(), "format")
     for kind, rx in LABEL_RES.items():
         for m in rx.finditer(text):
-            add(kind, m.start("v"), m.end("v"), "label")
+            end = _own_end(text, m.start("v"), m.end("v"))
+            if end - m.start("v") >= 4:
+                add(kind, m.start("v"), end, "label")
     for m in NAME_LABEL_RE.finditer(text):
         add("PERSON", m.start("v"), m.end("v"), "label")
     for m in HONORIFIC_RE.finditer(text):
         add("PERSON", m.start("v"), m.end("v"), "label")
     for m in ADDRESS_LABEL_RE.finditer(text):
-        v = m.group("v").rstrip(" .،,")
-        add("ADDRESS", m.start("v"), m.start("v") + len(v), "label")
+        end = _own_end(text, m.start("v"), m.end("v"))
+        if end - m.start("v") >= 4:
+            add("ADDRESS", m.start("v"), end, "label")
     for m in STREET.finditer(text):
-        v = m.group(0).rstrip(" .،,")
-        add("ADDRESS", m.start(), m.start() + len(v), "format")
+        add("ADDRESS", m.start(), _own_end(text, m.start(), m.end()), "format")
     return _resolve_overlaps(found)
 
 

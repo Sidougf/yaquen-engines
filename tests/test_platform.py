@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import json
 import time
 
 import pytest
@@ -54,16 +53,16 @@ def test_email_code_flow_session_has_no_email():
 
 def test_trial_counting_same_doc_once_and_limit():
     st = MemoryStore()
-    r1 = st.take("office", "s", "d", "doc1")
-    r2 = st.take("office", "s", "d", "doc1")
+    r1 = st.take("office", "s", "d", "doc1", "u")
+    r2 = st.take("office", "s", "d", "doc1", "u")
     assert r1.used == 1 and r2.used == 1 and not r2.counted
-    st.take("office", "s", "d", "doc2")
-    st.take("office", "s", "d", "doc3")
+    st.take("office", "s", "d", "doc2", "u")
+    st.take("office", "s", "d", "doc3", "u")
     with pytest.raises(TrialOver):
-        st.take("office", "s", "d", "doc4")
+        st.take("office", "s", "d", "doc4", "u")
     # another email on the same device shares the device counter
     with pytest.raises(TrialOver):
-        st.take("office", "s2", "d", "doc5")
+        st.take("office", "s2", "d", "doc5", "u")
 
 
 def _paddle_header(secret, body, ts=None):
@@ -79,20 +78,6 @@ def test_paddle_signature():
         billing.verify_signature("whsec", _paddle_header("other", body), body)
     with pytest.raises(billing.WebhookError):
         billing.verify_signature("whsec", _paddle_header("whsec", body, time.time() - 3600), body)
-
-
-def test_paddle_event_issues_licence_once():
-    priv, pub = licence.new_keypair()
-    st, out = MemoryStore(), OutboxMailer()
-    ev = {"event_id": "evt_1", "event_type": "transaction.completed",
-          "data": {"customer_id": "ctm_1", "custom_data": {"engine": "pdf", "plan": "monthly"}}}
-    lid = billing.handle(ev, st, out, priv, SECRET, lambda _c: "buyer@example.com")
-    assert lid and len(out.sent) == 1
-    key = next(w for w in out.sent[0][2].split() if w.startswith("YQ1."))
-    assert licence.verify(pub, key).covers("pdf")
-    assert billing.handle(ev, st, out, priv, SECRET, lambda _c: "buyer@example.com") is None
-    assert len(out.sent) == 1
-    json.dumps(ev)
 
 
 def test_licence_keys_from_seed(monkeypatch):

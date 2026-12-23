@@ -109,12 +109,17 @@ export class Client {
   }
 
   // Engines
-  mirrorOffice(file, { scope = "auto", lang = "ar-SA" } = {}) { return this._file("/v1/office/mirror", file, { scope, lang }, "document"); }
+  mirrorOffice(file, { scope = "auto", lang = "auto" } = {}) { return this._file("/v1/office/mirror", file, { scope, lang }, "document"); }
   remediatePdf(file, { output = "pdf", title = "", alt = {} } = {}) { return this._file("/v1/pdf/remediate", file, { output, title, alt }, "document.pdf"); }
   checkPdf(file) { return this._call("/v1/pdf/check", { method: "POST", body: (() => { const f = new FormData(); f.append("file", new Blob([file]), "d.pdf"); return f; })() }); }
   maskText(text, kinds) { return this._json("/v1/pii/mask", kinds ? { text, kinds } : { text }); }
   unmaskText(text, vault) { return this._json("/v1/pii/unmask", { text, vault }); }
-  maskFile(file) { return this._file("/v1/pii/mask-file", file, {}, "document"); }
+  /** Resolves to { data, vault, counts, name, type }: keep the vault to restore the values with unmaskText(). */
+  async maskFile(file) {
+    const r = await this._file("/v1/pii/mask-file", file, {}, "document");
+    const j = JSON.parse(new TextDecoder().decode(r.data));
+    return { data: Uint8Array.from(atob(j.file), (c) => c.charCodeAt(0)), vault: j.vault, counts: j.counts, name: j.name, type: j.media };
+  }
   renderReceipt(receipt) {
     return this._call("/v1/receipt/render", { method: "POST", headers: this._headers({ "Content-Type": "application/json" }), body: JSON.stringify(receipt) }, "file");
   }

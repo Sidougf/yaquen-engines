@@ -99,3 +99,37 @@ def test_zip_bomb_guard():
             z.writestr(f"x/{i}", "")
     with pytest.raises(OfficeError):
         detect(buf.getvalue())
+
+
+def test_pptx_keeps_inherited_centring():
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "عنوان في الوسط"  # centred by the slide master only
+    box = s.shapes.add_shape(1, Emu(0), Emu(0), Emu(900000), Emu(300000))
+    box.text_frame.text = "نص"  # python-pptx leaves the paragraph without alignment: left by default
+    for level in ("ctr", "l", "r"):
+        tb = s.shapes.add_textbox(Emu(0), Emu(0), Emu(900000), Emu(300000))
+        tb.text_frame.text = "نص"
+        body = tb._element.txBody
+        A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        lst = body.find(f"{{{A}}}lstStyle")
+        if lst is None:
+            lst = etree.Element(f"{{{A}}}lstStyle")
+            body.insert(1, lst)
+        etree.SubElement(lst, f"{{{A}}}lvl1pPr").set("algn", level)
+    body_slide = prs.slides.add_slide(prs.slide_layouts[1])
+    body_slide.placeholders[1].text = "نص القائمة"  # left by the master's body style
+    sub = prs.slides.add_slide(prs.slide_layouts[0])
+    sub.placeholders[1].text = "عنوان فرعي"  # centred by the layout's placeholder
+    buf = io.BytesIO()
+    prs.save(buf)
+    out = Presentation(io.BytesIO(mirror(buf.getvalue())[0]))
+
+    def algn(shape):
+        return shape.text_frame.paragraphs[0]._p.pPr.get("algn")
+
+    first = list(out.slides[0].shapes)
+    assert [algn(x) for x in first] == [None, "r", None, "r", "l"]
+    assert all(x.text_frame.paragraphs[0]._p.pPr.get("rtl") == "1" for x in first)
+    assert algn(out.slides[1].placeholders[1]) == "r"
+    assert algn(out.slides[2].placeholders[1]) is None

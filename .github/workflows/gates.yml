@@ -68,6 +68,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f deploy/Dockerfile -t yaquen-engines .
+      - name: Production refuses to start without its settings
+        run: |
+          if docker run --rm yaquen-engines > out.txt 2>&1; then exit 1; fi
+          grep -q "ENV=prod needs:.*GAS_URL.*RESEND_API_KEY" out.txt
       - run: |
           docker run -d --name yq -p 8000:8000 -e ENV=test yaquen-engines
           for i in $(seq 1 30); do curl -fs localhost:8000/health && exit 0; sleep 2; done; docker logs yq; exit 1

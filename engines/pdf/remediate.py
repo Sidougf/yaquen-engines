@@ -20,7 +20,8 @@ from typing import Any
 import pikepdf
 from pikepdf import Array, Dictionary, Name, Operator, String
 
-from .langs import detect_lang
+from engines.langs import RTL_LANGS, detect_lang, latin_lang
+
 from .text import Line, PageText, extract, redo
 
 PATH_OPS = {"m", "l", "c", "v", "y", "h", "re"}
@@ -247,8 +248,9 @@ def remediate(data: bytes, title: str | None = None, alt: dict[str, str] | None 
         raise PdfError("no_text_layer")  # scanned pages: OCR is not part of this engine
     body = statistics.median(ln.size for ln in all_lines)
     weights: dict[str, int] = {}
+    latin = latin_lang("\n".join(ln.text for ln in all_lines if not ln.rtl)) or "en"
     for ln in all_lines:
-        lg = detect_lang(ln.text)
+        lg = detect_lang(ln.text, default=latin)
         weights[lg] = weights.get(lg, 0) + len(ln.text)
     doc_lang = lang or max(weights, key=lambda k: weights[k])
     doc_rtl = sum(ln.rtl for ln in all_lines) * 2 >= len(all_lines)
@@ -279,7 +281,7 @@ def remediate(data: bytes, title: str | None = None, alt: dict[str, str] | None 
             rep.figures += 1
         else:
             el.ActualText = String(b.text)
-            b.lang = detect_lang(b.text, default=doc_lang)
+            b.lang = detect_lang(b.text, default=latin if doc_lang in RTL_LANGS else doc_lang)
             if b.lang != doc_lang:
                 el.Lang = String(b.lang)
             rep.text_blocks += 1

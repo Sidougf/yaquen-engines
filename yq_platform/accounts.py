@@ -31,16 +31,39 @@ class Session:
     device: str  # keyed hash of the device id
 
 
-def start(secret: bytes, mailer: Mailer, email: str, lang: str = "en") -> str:
+def clean_email(email: str) -> str:
     email = email.strip().lower()
     if not EMAIL.match(email):
         raise AuthError("bad_email")
+    return email
+
+
+def mailbox(email: str) -> str:
+    """The inbox behind an address: "+tag" and, for Gmail, dots do not make a new person. Used for counting only."""
+    local, _, domain = clean_email(email).partition("@")
+    local = local.split("+")[0] or local
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    return f"{local}@{domain}"
+
+
+def challenge_info(secret: bytes, challenge: str) -> tuple[str, str]:
+    """(challenge id, keyed hash of the inbox) of a genuine challenge, for counting attempts."""
+    try:
+        ch = tokens.verify(secret, "challenge", challenge)
+    except tokens.TokenError as e:
+        raise AuthError(str(e)) from None
+    return str(ch["n"]), tokens.keyed_hash(secret, "email", mailbox(ch["e"]))
+
+
+def start(secret: bytes, mailer: Mailer, email: str, lang: str = "en") -> str:
+    email = clean_email(email)
     code = f"{secrets.randbelow(1_000_000):06d}"
     subject, body = TEXTS.get(lang, TEXTS["en"])
     mailer.send(email, subject, body.format(code=code))
     return tokens.sign(
         secret, "challenge",
-        {"e": email, "c": tokens.keyed_hash(secret, "code", code + email), "n": secrets.token_hex(4)}, 15 * 60,
+        {"e": email, "c": tokens.keyed_hash(secret, "code", code + email), "n": secrets.token_hex(8)}, 15 * 60,
     )
 
 
@@ -52,11 +75,11 @@ def finish(secret: bytes, challenge: str, code: str, device_id: str) -> str:
     except tokens.TokenError as e:
         raise AuthError(str(e)) from None
     want = tokens.keyed_hash(secret, "code", code.strip() + ch["e"])
-    if not hmac.compare_digest(want, ch["c"]):
+    if not hmac.compare_digest(want.encode(), ch["c"].encode()):
         raise AuthError("bad_code")
     return tokens.sign(
         secret, "session",
-        {"s": tokens.keyed_hash(secret, "email", ch["e"]), "d": tokens.keyed_hash(secret, "device", device_id)},
+        {"s": tokens.keyed_hash(secret, "email", mailbox(ch["e"])), "d": tokens.keyed_hash(secret, "device", device_id)},
         30 * 86400,
     )
 

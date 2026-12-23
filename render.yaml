@@ -14,19 +14,24 @@ services:
       - key: MAX_UPLOAD_BYTES
         value: "10485760"
       - key: ALLOWED_ORIGINS
-        value: https://office-rtl.pages.dev,https://pdf-rtl.pages.dev,https://pii-shield.pages.dev,https://rtl-receipt.pages.dev
+        value: https://office.getyaquen.com
+      - key: ENGINES # launch order: office first; then office,pii
+        value: office
       - key: TOKEN_SECRET
         generateValue: true
       - key: LICENCE_SEED
         generateValue: true
       - key: GAS_URL
         sync: false
-      - key: GAS_SECRET
-        generateValue: true
-      - key: BREVO_API_KEY
+      - key: GAS_SECRET # printed by the setup function of gas/Code.gs
+        sync: false
+      - key: RESEND_API_KEY
         sync: false
       - key: SENDER_EMAIL
         value: support@getyaquen.com
+      # Render sits behind Cloudflare, which writes this header itself; X-Forwarded-For can be forged by the caller.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       - key: PADDLE_WEBHOOK_SECRET
         sync: false
       - key: PADDLE_API_KEY

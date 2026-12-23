@@ -23,7 +23,7 @@ DEVICE = "dev-0123456789abcdef"
 def cfg(**kw):
     base = dict(env="test", max_upload_bytes=10 * 1024 * 1024, allowed_origins=("https://pdf.example.com",),
                 token_secret=b"t" * 40, licence_public_key=PUB, licence_signing_key=PRIV, gas_url="", gas_secret="",
-                brevo_api_key="", sender_email="", paddle_webhook_secret="whsec", paddle_api_key="",
+                resend_api_key="", sender_email="", paddle_webhook_secret="whsec", paddle_api_key="",
                 paddle_api_base="https://sandbox-api.paddle.com", pii_upstream_url="")
     base.update(kw)
     return Config(**base)

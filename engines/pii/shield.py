@@ -19,11 +19,15 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .detectors import Finding, detect
 
-TOKEN = re.compile(r"\[(EMAIL|IBAN|PASSPORT_MRZ|CARD|NATIONAL_ID|PASSPORT|PHONE|ACCOUNT|BIRTH_DATE|PERSON|ADDRESS)_(\d{1,4})\]")
+TOKEN = re.compile(r"\[(EMAIL|IBAN|PASSPORT_MRZ|CARD|NATIONAL_ID|PASSPORT|PHONE|ACCOUNT|BIRTH_DATE|PERSON|ADDRESS)_(\d{1,7})\]")
 
 
 class VaultError(ValueError):
     pass
+
+
+def token_kind(token: str) -> str:
+    return token[1:].rsplit("_", 1)[0]
 
 
 @dataclass
@@ -42,11 +46,11 @@ class Masked:
 def mask(text: str, kinds: set[str] | None = None, mapping: dict[str, str] | None = None) -> Masked:
     """``mapping`` lets several texts (a conversation) share tokens."""
     mapping = dict(mapping or {})
-    by_value = {(k.split("_")[0].strip("["), v): k for k, v in mapping.items()}
+    by_value = {(token_kind(k), v): k for k, v in mapping.items()}
     counters: dict[str, int] = {}
-    for tok in mapping:
-        m = TOKEN.fullmatch(tok)
-        if m:
+    # Numbers already taken: by the shared map, and by anything in the text that looks like a token already.
+    for source in (" ".join(mapping), text):
+        for m in TOKEN.finditer(source):
             counters[m.group(1)] = max(counters.get(m.group(1), 0), int(m.group(2)))
     findings = detect(text, kinds)
     out: list[str] = []
@@ -85,7 +89,10 @@ def seal(secret: bytes, mapping: dict[str, str]) -> str:
 def open_vault(secret: bytes, vault: str) -> dict[str, str]:
     if not vault.startswith("V1."):
         raise VaultError("malformed")
-    raw = base64.urlsafe_b64decode(vault[3:] + "=" * (-len(vault[3:]) % 4))
+    try:
+        raw = base64.urlsafe_b64decode(vault[3:].strip() + "=" * (-len(vault[3:].strip()) % 4))
+    except ValueError:
+        raise VaultError("malformed") from None
     salt, nonce, ct = raw[:16], raw[16:28], raw[28:]
     try:
         data = AESGCM(_key(secret, salt)).decrypt(nonce, ct, b"v1")

@@ -18,4 +18,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s \
   CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/health'%os.environ.get('PORT','8000'),timeout=4)"
 # One worker: Render free has 512 MB; engines load on first use.
-CMD ["sh", "-c", "exec uvicorn api.main:app_factory --factory --host 0.0.0.0 --port ${PORT} --workers 1 --no-access-log --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "exec uvicorn api.main:app_factory --factory --host 0.0.0.0 --port ${PORT} --workers 1 --no-access-log --no-proxy-headers"]

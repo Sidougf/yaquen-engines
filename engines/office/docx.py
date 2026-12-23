@@ -6,6 +6,8 @@ What changes (and only this):
   Word reads w:jc and w:ind of a bidi paragraph as start/end, so alignment and indents mirror without being rewritten.
 - runs: <w:rtl/> and w:lang/@w:bidi only on runs that hold an RTL letter. Runs of digits, Latin text and symbols are
   never marked (a digit run marked rtl changes how Word orders the number's punctuation).
+- language: right-to-left runs without one get their detected language (ar, fa, ur, he); a left-to-right paragraph that
+  is clearly Spanish, Portuguese, French or English gets it when the document's default is another language.
 - tables: <w:bidiVisual/> (columns right to left).
 - sections: <w:bidi/> (page layout, columns and page numbers right to left).
 - floating drawings: horizontal position mirrored inside the page or margin box (x' = width - x - cx).
@@ -17,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from lxml import etree
+
+from engines.langs import TAGS, latin_lang, rtl_lang
 
 from .ooxml import WP, M, W, insert_ordered, q, rewrite, strong_dir
 
@@ -52,6 +56,7 @@ class Stats:
     sections: int = 0
     drawings: int = 0
     kept_ltr_paragraphs: int = 0
+    languages: int = 0
     parts: list[str] = field(default_factory=list)
 
 
@@ -93,14 +98,16 @@ def _para_text(p: etree._Element) -> str:
     return "".join(t.text or "" for t in p.iter(q(W, "t")) if not _in_math(t))
 
 
-def mirror_part(root: etree._Element, stats: Stats, scope: str, lang: str, page: tuple[int, int, int]) -> bool:
+def mirror_part(root: etree._Element, stats: Stats, scope: str, lang: str, page: tuple[int, int, int], base: str = "") -> bool:
     changed = False
+    arabic = rtl_lang("".join(_para_text(p) for p in root.iter(q(W, "p")))) if lang == "auto" else ""
     for p in root.iter(q(W, "p")):
         if _in_math(p):
             continue
         d = strong_dir(_para_text(p))
         if d == "L" and scope != "all":
             stats.kept_ltr_paragraphs += 1
+            changed |= _tag_latin(p, base, stats)
             continue
         ppr = p.find(q(W, "pPr"))
         if ppr is None:
@@ -125,7 +132,8 @@ def mirror_part(root: etree._Element, stats: Stats, scope: str, lang: str, page:
             lg = etree.Element(q(W, "lang"))
             insert_ordered(rpr, lg, RPR_ORDER)
         if lg.get(q(W, "bidi")) is None:
-            lg.set(q(W, "bidi"), lang)
+            own = lang if lang != "auto" else TAGS["he" if _is_hebrew(text) else arabic if arabic != "he" else "ar"]
+            lg.set(q(W, "bidi"), own)
             did = True
         if did:
             stats.runs += 1
@@ -147,6 +155,43 @@ def mirror_part(root: etree._Element, stats: Stats, scope: str, lang: str, page:
             stats.drawings += 1
             changed = True
     return changed
+
+
+def _is_hebrew(text: str) -> bool:
+    return rtl_lang(text) == "he"
+
+
+def _tag_latin(p: etree._Element, base: str, stats: Stats) -> bool:
+    """Proofing language of a left-to-right paragraph, on runs that name none. Never replaces one that is there."""
+    found = latin_lang(_para_text(p))
+    if not found or found == base:
+        return False
+    did = False
+    for r in p.iter(q(W, "r")):
+        if _in_math(r) or r.find(q(W, "t")) is None:
+            continue
+        rpr = r.find(q(W, "rPr"))
+        if rpr is None:
+            rpr = etree.Element(q(W, "rPr"))
+            r.insert(0, rpr)
+        lg = rpr.find(q(W, "lang"))
+        if lg is None:
+            lg = etree.Element(q(W, "lang"))
+            insert_ordered(rpr, lg, RPR_ORDER)
+        if lg.get(q(W, "val")) is None:
+            lg.set(q(W, "val"), TAGS[found])
+            stats.languages += 1
+            did = True
+    return did
+
+
+def _base_lang(styles: bytes) -> str:
+    """The document's default language, as two letters."""
+    from .ooxml import parse
+
+    for lg in parse(styles).iterfind(f"{q(W, 'docDefaults')}//{q(W, 'lang')}"):
+        return (lg.get(q(W, "val")) or "")[:2].lower()
+    return ""
 
 
 def _mirror_anchor(anchor: etree._Element, page: tuple[int, int, int]) -> bool:
@@ -192,7 +237,7 @@ def _page(root: etree._Element) -> tuple[int, int, int]:
     return width, left, right
 
 
-def mirror(data: bytes, scope: str = "auto", lang: str = "ar-SA") -> tuple[bytes, Stats]:
+def mirror(data: bytes, scope: str = "auto", lang: str = "auto") -> tuple[bytes, Stats]:
     stats = Stats()
     page = (11906, 1440, 1440)
 
@@ -204,9 +249,10 @@ def mirror(data: bytes, scope: str = "auto", lang: str = "ar-SA") -> tuple[bytes
 
         raise OfficeError("not_docx")
     page = _page(parse(z.read("word/document.xml")))
+    base = _base_lang(z.read("word/styles.xml")) if "word/styles.xml" in z.namelist() else ""
 
     def tf(_name: str, root: etree._Element) -> bool:
-        return mirror_part(root, stats, scope, lang, page)
+        return mirror_part(root, stats, scope, lang, page, base)
 
     out, parts = rewrite(data, _select, tf)
     stats.parts = parts

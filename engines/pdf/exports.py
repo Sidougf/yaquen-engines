@@ -8,18 +8,24 @@ import uuid
 import zipfile
 from datetime import datetime, timezone
 
+from engines.langs import RTL_LANGS, TAGS
+
 from .remediate import Block
 
 
 def to_docx(blocks: list[Block], title: str, lang: str) -> bytes:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH  # noqa: F401  (alignment stays logical: start)
+    from docx.oxml.ns import qn
 
     from engines.office import mirror
 
     d = docx.Document()
     d.core_properties.title = title
     d.core_properties.language = lang
+    if lang not in RTL_LANGS:  # the template says en-US
+        for el in d.styles.element.iter(qn("w:lang")):
+            el.set(qn("w:val"), TAGS.get(lang, lang))
     for b in blocks:
         if b.kind == "Figure":
             d.add_paragraph("[figure]")
@@ -30,15 +36,8 @@ def to_docx(blocks: list[Block], title: str, lang: str) -> bytes:
             d.add_paragraph(b.text)
     buf = io.BytesIO()
     d.save(buf)
-    out, _kind, _stats = mirror(buf.getvalue(), scope="auto", lang=_bidi_lang(lang))
+    out, _kind, _stats = mirror(buf.getvalue(), scope="auto")
     return out
-
-
-def _bidi_lang(lang: str) -> str:
-    return {"ar": "ar-SA", "fa": "fa-IR", "ur": "ur-PK", "he": "he-IL"}.get(lang, "ar-SA")
-
-
-RTL_LANGS = {"ar", "fa", "ur", "he"}
 
 
 def to_epub(blocks: list[Block], title: str, lang: str, alt: dict[int, str] | None = None) -> bytes:

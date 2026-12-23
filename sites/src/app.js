@@ -7,6 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const say = (msg, err) => { const s = $("status"); s.textContent = msg; s.className = "status" + (err ? " err" : ""); };
   const store = window.sessionStorage;
+  let vault = "";  // sealed token map of the last masking; only in this page, never sent anywhere but to "unmask"
 
   function device() {
     let d = localStorage.getItem("yq_device");
@@ -50,6 +51,7 @@
 
   function showStep(n) {
     for (const id of ["step-email", "step-code", "step-use"]) $(id).classList.toggle("hidden", id !== n);
+    if ($("restore")) $("restore").classList.toggle("hidden", n !== "step-use");
   }
 
   async function onEmail(e) {
@@ -87,6 +89,22 @@
     return a.mode === "trial" ? " " + T.left.replace("{left}", a.left) : "";
   }
 
+  function keepVault(v) { vault = v; $("getkey").classList.remove("hidden"); }
+
+  async function onRestore(e) {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true; say(T.working);
+    try {
+      const f = $("keyfile").files[0];
+      const v = f ? (await f.text()).trim() : vault;
+      if (!v) throw new Error("no_vault");
+      if (!(await wake())) return;
+      const r = await (await post("/v1/pii/unmask", { text: $("answer").value, vault: v })).json();
+      $("restored").textContent = r.text; $("restored").classList.remove("hidden");
+      say(T.done);
+    } catch (err) { say(explain(err.message), true); } finally { btn.disabled = false; }
+  }
+
   async function onUse(e) {
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true; say(T.working);
@@ -94,7 +112,7 @@
       if (!(await wake())) return;
       if (engine === "pii" && $("text").value.trim()) {
         const r = await (await post("/v1/pii/mask", { text: $("text").value })).json();
-        $("result").textContent = r.text; $("result").classList.remove("hidden");
+        $("result").textContent = r.text; $("result").classList.remove("hidden"); keepVault(r.vault);
         say(T.done); return;
       }
       if (engine === "receipt") {
@@ -110,11 +128,18 @@
       const fd = new FormData(); fd.append("file", f);
       let path = "/v1/office/mirror", name = "rtl-" + f.name;
       if (engine === "pdf") { path = "/v1/pdf/remediate"; fd.append("output", $("output").value); name = f.name.replace(/\.pdf$/i, "") + "-accessible." + $("output").value; }
-      if (engine === "pii") { path = "/v1/pii/mask-file"; name = "masked-" + f.name.replace(/\.(pdf|pptx|xlsx)$/i, ".txt"); }
+      if (engine === "pii") {
+        const j = await (await post("/v1/pii/mask-file", fd, true)).json();
+        download(new Blob([Uint8Array.from(atob(j.file), (c) => c.charCodeAt(0))], { type: j.media }), "masked-" + f.name.replace(/\.(pdf|pptx|xlsx)$/i, ".txt"));
+        keepVault(j.vault); say(T.done); return;
+      }
       const r = await post(path, fd, true);
       download(await r.blob(), name);
       say(T.done + reportLine(r));
-    } catch (err) { say(explain(err.message), true); } finally { btn.disabled = false; }
+    } catch (err) {
+      if (/^session_/.test(err.message)) { store.removeItem("yq_session"); showStep("step-email"); }
+      say(explain(err.message), true);
+    } finally { btn.disabled = false; }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -122,6 +147,10 @@
     $("step-email").addEventListener("submit", onEmail);
     $("step-code").addEventListener("submit", onCode);
     $("step-use").addEventListener("submit", onUse);
+    if ($("restore")) {
+      $("restore").addEventListener("submit", onRestore);
+      $("getkey").addEventListener("click", () => download(new Blob([vault], { type: "text/plain" }), "yaquen-key.txt"));
+    }
     if (store.getItem("yq_session")) showStep("step-use");
     wake();
   });

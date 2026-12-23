@@ -2,9 +2,10 @@
 
 Format: YQ1.<base64url JSON payload>.<base64url signature>
 Payload: {"lid": licence id, "eng": engine or "*", "plan": plan, "sub": keyed email hash, "iat": issued, "exp": expiry,
+          "qty": quantity bought, "ref": optional keyed subscription id (revokes every licence of that subscription),
           "dev": optional device hash for offline SDK activation}
 The private key lives only in the LICENCE_SIGNING_KEY environment variable of the service. Revocation is a list the
-service checks online; offline SDKs re-check when they are online (see docs/LICENCE.md).
+service checks online; an offline SDK keeps working until the licence expires.
 """
 
 from __future__ import annotations
@@ -66,6 +67,8 @@ class Licence:
     iat: int
     exp: int
     dev: str | None
+    qty: int = 1
+    ref: str = ""
 
     def covers(self, engine: str) -> bool:
         return self.engine in ("*", engine)
@@ -90,7 +93,8 @@ def verify(public_b64: str, token: str, now: float | None = None, device: str | 
     except (InvalidSignature, ValueError):
         raise LicenceError("bad_signature") from None
     p = json.loads(_unb64(parts[1]))
-    lic = Licence(p["lid"], p["eng"], p["plan"], p["sub"], int(p["iat"]), int(p["exp"]), p.get("dev"))
+    lic = Licence(p["lid"], p["eng"], p["plan"], p["sub"], int(p["iat"]), int(p["exp"]), p.get("dev"),
+                  int(p.get("qty", 1)), str(p.get("ref", "")))
     if lic.exp < (now or time.time()):
         raise LicenceError("expired")
     if lic.dev and device is not None and lic.dev != device:

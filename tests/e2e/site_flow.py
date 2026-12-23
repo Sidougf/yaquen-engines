@@ -42,7 +42,7 @@ def main() -> None:
     out = OutboxMailer()
     conf = Config(env="test", max_upload_bytes=10 * 1024 * 1024, allowed_origins=("http://127.0.0.1:8701",),
                   token_secret=b"e" * 40, licence_public_key="", licence_signing_key="", gas_url="", gas_secret="",
-                  brevo_api_key="", sender_email="", paddle_webhook_secret="", paddle_api_key="",
+                  resend_api_key="", sender_email="", paddle_webhook_secret="", paddle_api_key="",
                   paddle_api_base="https://sandbox-api.paddle.com", pii_upstream_url="")
     server = uvicorn.Server(uvicorn.Config(create_app(conf, MemoryStore(), out), host="127.0.0.1", port=8702, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
@@ -80,7 +80,7 @@ def main() -> None:
             errors: list[str] = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.goto(f"http://127.0.0.1:8701{path}")
-            pg.fill("#email", "tester@example.com")
+            pg.fill("#email", f"tester-{engine}@example.com")
             pg.click("#step-email button")
             pg.wait_for_selector("#step-code:not(.hidden)")
             pg.fill("#code", code())
@@ -99,6 +99,27 @@ def main() -> None:
                 pg.click("#step-use button")
                 pg.wait_for_selector("#result:not(.hidden)")
                 assert pg.inner_text("#result") == "Call [PHONE_1] or mail [EMAIL_1]", pg.inner_text("#result")
+                with pg.expect_download() as dl:
+                    pg.click("#getkey")
+                keyfile = tmp / "key.txt"
+                keyfile.write_bytes(Path(dl.value.path()).read_bytes())
+                pg.fill("#answer", "I called [PHONE_1].")
+                pg.click("#restore button[type=submit]")
+                pg.wait_for_selector("#restored:not(.hidden)")
+                assert pg.inner_text("#restored") == "I called +213 661 234 567."
+                # a document, then a later visit with only the key file
+                pg.fill("#text", "")
+                (tmp / "in.txt").write_text("mail c@d.dz")
+                pg.set_input_files("#file", str(tmp / "in.txt"))
+                with pg.expect_download() as dl:
+                    pg.click("#step-use button")
+                assert Path(dl.value.path()).read_text() == "mail [EMAIL_1]"
+                pg.reload()
+                pg.set_input_files("#keyfile", str(keyfile))
+                pg.fill("#answer", "Write to [EMAIL_1]")
+                pg.click("#restore button[type=submit]")
+                pg.wait_for_selector("#restored:not(.hidden)")
+                assert pg.inner_text("#restored") == "Write to a@b.dz"
             pg.wait_for_function("document.getElementById('status').textContent.length > 0")
             status = pg.inner_text("#status")
             pg.screenshot(path=str(tmp / f"{engine}.png"), full_page=True)

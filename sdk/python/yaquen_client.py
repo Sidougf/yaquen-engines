@@ -95,7 +95,7 @@ class Client:
         self.session = str(self._json("/v1/auth/verify", {"challenge": challenge, "code": code, "device": device})["session"])
         return self.session
 
-    def mirror_office(self, data: bytes, scope: str = "auto", lang: str = "ar-SA") -> tuple[bytes, dict[str, Any] | None]:
+    def mirror_office(self, data: bytes, scope: str = "auto", lang: str = "auto") -> tuple[bytes, dict[str, Any] | None]:
         return self._file("/v1/office/mirror", data, "document", {"scope": scope, "lang": lang})
 
     def remediate_pdf(self, data: bytes, output: str = "pdf", title: str = "", alt: dict[str, str] | None = None) -> tuple[bytes, dict[str, Any] | None]:

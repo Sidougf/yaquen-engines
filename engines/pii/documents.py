@@ -8,7 +8,7 @@ from lxml import etree
 
 from engines.office.ooxml import W, open_package, q, rewrite
 
-from .shield import Masked, mask
+from .shield import Masked, mask, token_kind
 
 
 def mask_docx(data: bytes, kinds: set[str] | None = None) -> tuple[bytes, Masked]:
@@ -38,8 +38,9 @@ def mask_docx(data: bytes, kinds: set[str] | None = None) -> tuple[bytes, Masked
                 bounds.append((pos, pos + len(t.text or "")))
                 pos += len(t.text or "")
             new = [list(t.text or "") for t in ts]
+            tokens = {(token_kind(k), v): k for k, v in m.mapping.items()}
             for f in sorted(m.findings, key=lambda f: f.start, reverse=True):
-                tok = next(k for k, v in m.mapping.items() if v == f.value and k.startswith(f"[{f.kind}_"))
+                tok = tokens[(f.kind, f.value)]
                 first = True
                 for k, (a, b) in enumerate(bounds):
                     s, e = max(a, f.start), min(b, f.end)
@@ -66,6 +67,7 @@ def extract_text(data: bytes, kind: str) -> str:
         from pdfminer.high_level import extract_text as pdf_text
 
         return str(pdf_text(io.BytesIO(data)))
+    open_package(data)  # size guard before the libraries parse the parts
     if kind == "pptx":
         from pptx import Presentation
 

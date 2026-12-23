@@ -2,7 +2,7 @@
 
 Read `ops/HANDOFF.md` first, then `ops/QUEUE.md`.
 
-- Role (owner order, 23 Dec 2026): Claude Code builds everything itself, runs every gate (`make gates`), and reports. OpenCode (`ops/OC_RULES.md`) is a fallback only.
+- Role (owner order, 23 Dec 2026): Claude Code builds everything itself, runs every gate (`make gates`), and reports.
 - Never force push, merge, tag, publish or deploy. Never commit a secret. Never change git authorship settings.
 - No U+2066..U+2069 in any file (use `\u` escapes in code). No model name or id in any file. No religious text of any religion anywhere.
 - Before each commit: `python3 tools/content_rule.py`.

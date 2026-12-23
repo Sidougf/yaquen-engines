@@ -32,7 +32,7 @@ export class Client {
   checkPdf(file: Blob | Uint8Array): Promise<{ passed: string[]; failed: string[]; verapdf: string }>;
   maskText(text: string, kinds?: string[]): Promise<{ text: string; counts: Record<string, number>; vault: string }>;
   unmaskText(text: string, vault: string): Promise<{ text: string }>;
-  maskFile(file: Blob | Uint8Array): Promise<FileResult>;
+  maskFile(file: Blob | Uint8Array): Promise<{ data: Uint8Array; vault: string; counts: Record<string, number>; name: string; type: string }>;
   renderReceipt(r: Receipt): Promise<FileResult>;
   activate(device: string): Promise<{ token: string; device: string; exp: number }>;
 }

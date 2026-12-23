@@ -90,8 +90,23 @@ def _x_for(align: Align, rtl: bool, w: float, avail_l: float, avail_r: float) ->
     return avail_r - w if at_right else avail_l
 
 
+MAX_ROWS = 20_000  # 2.5 m of paper at 8 dots per mm
+
+
+class _Strips(list[Bitmap]):
+    """Refuses a receipt whose image would grow without bound."""
+
+    rows = 0
+
+    def append(self, bm: Bitmap) -> None:
+        self.rows += bm.shape[0]
+        if self.rows > MAX_ROWS:
+            raise ValueError("receipt_too_long")
+        super().append(bm)
+
+
 def render(r: Receipt) -> Bitmap:
-    strips: list[Bitmap] = []
+    strips = _Strips()
     left, right = r.margin, r.width - r.margin
     for it in r.items:
         if isinstance(it, Text):

@@ -6,7 +6,8 @@
     "office": {"pack": "", "monthly": ""},
     "pdf": {"pack": "", "monthly": ""},
     "pii": {"monthly": "", "yearly": ""},
-    "receipt": {"yearly": ""}
+    "receipt": {"yearly": "", "yearly_business": ""}
   },
-  "contact_email": ""
+  "contact_email": "support@getyaquen.com",
+  "selling": false
 }

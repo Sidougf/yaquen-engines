@@ -4,13 +4,17 @@
   a group, the group's child box); rotation negated; connectors flipped; directional shapes (arrows, chevrons) flipped.
   Pictures are moved, never flipped (a photo or logo must not become a mirror image).
 - text: paragraphs holding an RTL letter or no letter get rtl="1" and their alignment left/right swapped.
+  A paragraph without its own alignment inherits one (shape, layout, master): inherited centring is left alone.
 - tables: rtl="1" (columns right to left).
 - charts (column, line, area): category axis reversed and value axis moved to the right; legend left/right swapped.
 """
 
 from __future__ import annotations
 
+import posixpath
 import re
+import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from lxml import etree
@@ -86,7 +90,74 @@ def _directional(sp: etree._Element) -> bool:
     return geom is not None and geom.get("prst") in DIRECTIONAL
 
 
-def _mirror_text(root: etree._Element, stats: Stats) -> bool:
+def _placeholder(sp: etree._Element | None) -> tuple[str, str] | None:
+    ph = None if sp is None else sp.find(f"{q(P, 'nvSpPr')}/{q(P, 'nvPr')}/{q(P, 'ph')}")
+    return None if ph is None else (ph.get("type", "obj"), ph.get("idx", "0"))
+
+
+def _level_algn(style: etree._Element | None, level: int) -> str | None:
+    el = None if style is None else style.find(q(A, f"lvl{level + 1}pPr"))
+    return None if el is None else el.get("algn")
+
+
+class Inherited:
+    """Alignment a paragraph takes from its shape, its layout and its master, read before anything is changed."""
+
+    def __init__(self, z: zipfile.ZipFile) -> None:
+        self._z = z
+        self._names = set(z.namelist())
+        self._parents: dict[str, list[etree._Element]] = {}
+
+    def _parent_name(self, name: str) -> str | None:
+        folder, base = posixpath.split(name)
+        rels = f"{folder}/_rels/{base}.rels"
+        kind = {"ppt/slides": "/slideLayout", "ppt/slideLayouts": "/slideMaster"}.get(folder)
+        if not kind or rels not in self._names:
+            return None
+        for r in parse(self._z.read(rels)):
+            if r.get("Type", "").endswith(kind):
+                t = r.get("Target", "")
+                full = t.lstrip("/") if t.startswith("/") else posixpath.normpath(posixpath.join(folder, t))
+                return full if full in self._names else None
+        return None
+
+    def _chain(self, name: str) -> list[etree._Element]:
+        if name not in self._parents:
+            up = self._parent_name(name)
+            self._parents[name] = [parse(self._z.read(up)), *self._chain(up)] if up else []
+        return self._parents[name]
+
+    def of(self, name: str, root: etree._Element) -> Callable[[etree._Element, int], str]:
+        chain = self._chain(name)
+
+        def find(p: etree._Element, level: int) -> str:
+            body = p.getparent()
+            sp = None if body is None else body.getparent()
+            if sp is None or etree.QName(sp).localname != "sp":
+                return "l"  # table cells and the like
+            own = _level_algn(None if body is None else body.find(q(A, "lstStyle")), level)
+            if own:
+                return own
+            ph = _placeholder(sp)
+            for doc in chain if ph else []:
+                for other in doc.iter(q(P, "sp")):
+                    o = _placeholder(other)
+                    if o and ph and (o[1] == ph[1] if o[1] != "0" or ph[1] != "0" else _kind(o[0]) == _kind(ph[0])):
+                        a = _level_algn(other.find(f"{q(P, 'txBody')}/{q(A, 'lstStyle')}"), level)
+                        if a:
+                            return a
+            master = chain[-1] if chain else root
+            style = "otherStyle" if not ph else "titleStyle" if _kind(ph[0]) == "title" else "bodyStyle"
+            return _level_algn(master.find(f"{q(P, 'txStyles')}/{q(P, style)}"), level) or "l"
+
+        return find
+
+
+def _kind(ph_type: str) -> str:
+    return "title" if ph_type in ("title", "ctrTitle") else ph_type
+
+
+def _mirror_text(root: etree._Element, stats: Stats, inherited: Callable[[etree._Element, int], str]) -> bool:
     changed = False
     for p in root.iter(q(A, "p")):
         text = "".join(t.text or "" for t in p.iter(q(A, "t")))
@@ -99,8 +170,9 @@ def _mirror_text(root: etree._Element, stats: Stats) -> bool:
         did = False
         if ppr.get("rtl") not in ("1", "true"):
             ppr.set("rtl", "1")
-            algn = ppr.get("algn", "l")
-            ppr.set("algn", {"l": "r", "r": "l"}.get(algn, algn))
+            algn = ppr.get("algn") or inherited(p, int(ppr.get("lvl", "0")))
+            if algn in ("l", "r"):
+                ppr.set("algn", "r" if algn == "l" else "l")
             did = True
         if did:
             stats.paragraphs += 1
@@ -156,6 +228,7 @@ def mirror(data: bytes) -> tuple[bytes, Stats]:
     sz = pres.find(q(P, "sldSz"))
     width = int(sz.get("cx", "12192000")) if sz is not None else 12192000
     stats = Stats()
+    inherited = Inherited(z)
 
     def select(name: str) -> bool:
         return bool(SLIDE_PART.match(name) or CHART_PART.match(name))
@@ -170,7 +243,7 @@ def mirror(data: bytes) -> tuple[bytes, Stats]:
         tree = root.find(f"{q(P, 'cSld')}/{q(P, 'spTree')}")
         if tree is not None:
             changed |= _mirror_tree(tree, 0, width, stats)
-        changed |= _mirror_text(root, stats)
+        changed |= _mirror_text(root, stats, inherited.of(name, root))
         return changed
 
     out, parts = rewrite(data, select, tf)

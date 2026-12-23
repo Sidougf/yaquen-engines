@@ -18,7 +18,8 @@ M = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
 
 MAX_PARTS = 5000
-MAX_UNCOMPRESSED = 300 * 1024 * 1024  # zip bomb guard
+MAX_UNCOMPRESSED = 50 * 1024 * 1024  # zip bomb guard; zipfile never yields more than the size a part declares
+MAX_MARKUP = 1_500_000  # tags and attributes over all XML parts: a parsed tree takes far more memory than its text
 
 
 class OfficeError(ValueError):
@@ -60,6 +61,15 @@ def open_package(data: bytes) -> zipfile.ZipFile:
         raise OfficeError("package_too_large")
     if "[Content_Types].xml" not in z.namelist():
         raise OfficeError("not_ooxml")
+    markup = 0
+    for i in infos:
+        if not i.filename.lower().endswith((".xml", ".rels", ".vml")):
+            continue
+        with z.open(i) as f:
+            while chunk := f.read(1 << 20):
+                markup += chunk.count(b"<") + chunk.count(b"=")
+                if markup > MAX_MARKUP:
+                    raise OfficeError("package_too_large")
     return z
 
 

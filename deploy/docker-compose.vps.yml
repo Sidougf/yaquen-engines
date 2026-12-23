@@ -7,6 +7,8 @@ services:
       dockerfile: deploy/Dockerfile
     restart: unless-stopped
     env_file: /etc/yaquen/engines.env
+    environment:
+      - CLIENT_IP_HEADER=x-forwarded-for # Caddy, the only way in, adds the last entry itself
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
